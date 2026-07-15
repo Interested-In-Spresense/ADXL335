@@ -107,6 +107,18 @@ public:
      */
     void readRaw(int &raw_x, int &raw_y, int &raw_z) const;
 
+    /**
+     * @brief Read raw ADC counts multiple times and return the rounded average.
+     *        Returns 0 for any axis that is disabled (pin < 0).
+     *
+    * @param count         Number of samples to average (<=0 is treated as 1)
+     * @param[out] raw_x    Averaged ADC count for X axis
+     * @param[out] raw_y    Averaged ADC count for Y axis
+     * @param[out] raw_z    Averaged ADC count for Z axis
+     */
+    void averageReadRaw(int count,
+                        int &raw_x, int &raw_y, int &raw_z) const;
+
     /* ---- Acceleration in g ----------------------------------------- */
 
     /**
@@ -119,6 +131,42 @@ public:
      */
     void readG(float &ax, float &ay, float &az) const;
 
+    /* ---- Calibration ----------------------------------------------- */
+
+    /**
+    * @brief Set per-axis calibration from measured center and +1g counts.
+    *
+    *        The base conversion is always computed from vcc / vref / adc_bits.
+    *        This function derives per-axis offset and gain corrections on top
+    *        of that theoretical value so that:
+    *
+    *          corrected_g(center) = 0
+    *          corrected_g(one_g)  = 1
+     *
+     *        This is intended for systems where the actual analog path
+     *        differs from the ideal sensor model (for example due to board
+     *        resistor dividers, source impedance, or module-specific Vcc).
+     *
+    *        Pass a negative value for either center or one_g to skip that axis
+    *        and keep the existing calibration unchanged.
+    *
+    * @param center_x  Measured raw count at 0g for X axis, or negative to skip
+    * @param one_g_x   Measured raw count at +1g for X axis, or negative to skip
+    * @param center_y  Measured raw count at 0g for Y axis, or negative to skip
+    * @param one_g_y   Measured raw count at +1g for Y axis, or negative to skip
+    * @param center_z  Measured raw count at 0g for Z axis, or negative to skip
+    * @param one_g_z   Measured raw count at +1g for Z axis, or negative to skip
+     */
+    void setCalibration(int center_x, int one_g_x,
+                        int center_y, int one_g_y,
+                        int center_z, int one_g_z);
+
+    /**
+     * @brief Restore the default theoretical calibration derived from
+     *        vcc / vref / adc_bits.
+     */
+    void resetCalibration();
+
     /* ---- Magnitude -------------------------------------------------- */
 
     /**
@@ -129,15 +177,33 @@ public:
     /* ---- Shock detection ------------------------------------------- */
 
     /**
-     * @brief Returns true when the magnitude exceeds threshold_g.
+     * @brief Read acceleration once, compute magnitude, and return whether
+     *        the current default shock threshold was exceeded.
      *
-     * @param threshold_g  Detection threshold in g (default 2.0 g)
+     * @param[out] magnitude  Computed scalar magnitude in g
      */
-    bool isShock(float threshold_g = 2.0f) const;
+    bool detectShock(float &magnitude) const;
+
+    /**
+     * @brief Read acceleration once, return per-axis values and magnitude,
+     *        and report whether the current default shock threshold was exceeded.
+     *
+     * @param[out] magnitude  Computed scalar magnitude in g
+     * @param[out] ax         X-axis acceleration in g
+     * @param[out] ay         Y-axis acceleration in g
+     * @param[out] az         Z-axis acceleration in g
+     */
+    bool detectShock(float &magnitude, float &ax, float &ay, float &az) const;
+
+    /**
+     * @brief Read acceleration once and return whether the current default
+     *        shock threshold was exceeded.
+     */
+    bool detectShock() const;
 
     /**
      * @brief Set the default shock detection threshold.
-     *        After calling this, isShock() with no argument uses this value.
+        *        After calling this, detectShock() uses this value.
      *
      * @param threshold_g  Threshold in g
      */
@@ -159,8 +225,15 @@ private:
     float _vref;               // ADC reference voltage [V]
     int   _adc_bits;
     int   _adc_max;            // 2^adc_bits - 1
-    float _sensitivity_cpg;    // counts per g
     int   _zero_g_count;       // zero-g ADC count = adc_max * (Vcc/2) / Vref
+
+    /* Per-axis calibration state: g = (raw - center) / counts_per_g */
+    int   _center_x;
+    int   _center_y;
+    int   _center_z;
+    float _counts_per_g_x;
+    float _counts_per_g_y;
+    float _counts_per_g_z;
 
     /* Shock threshold */
     float _shock_threshold_g;

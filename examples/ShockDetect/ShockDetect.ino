@@ -9,7 +9,7 @@
  *   ADXL335 GND  → GND
  *
  * Behaviour:
- *   - Calibrates at startup (sensor must be flat and still).
+ *   - Applies fixed calibration values at startup.
  *   - Monitors acceleration magnitude at ~200 Hz.
  *   - Prints a "SHOCK DETECTED" message with magnitude whenever the
  *     magnitude exceeds SHOCK_THRESHOLD_G.
@@ -27,6 +27,14 @@ static constexpr int PIN_X = A0;
 static constexpr int PIN_Y = A1;
 static constexpr int PIN_Z = A2;
 
+/* Measured values on Spresense extension board */
+static constexpr int CENTER_X = 230;
+static constexpr int CENTER_Y = 230;
+static constexpr int CENTER_Z = 230;
+static constexpr int ONE_G_X = 270;
+static constexpr int ONE_G_Y = 270;
+static constexpr int ONE_G_Z = 270;
+
 /* Shock detection threshold [g] */
 static constexpr float SHOCK_THRESHOLD_G = 2.0f;
 
@@ -43,6 +51,9 @@ void setup()
     delay(500); /* Spresense: wait for USB-serial to stabilise */
 
     accel.begin(PIN_X, PIN_Y, PIN_Z);  /* analogReadMap called automatically if ADXL335_USE_RAW_MAP */
+    accel.setCalibration(CENTER_X, ONE_G_X,
+                         CENTER_Y, ONE_G_Y,
+                         CENTER_Z, ONE_G_Z);
     accel.setShockThreshold(SHOCK_THRESHOLD_G);
 
     Serial.println("=== ADXL335 Shock Detection ===");
@@ -55,16 +66,12 @@ void setup()
 void loop()
 {
     unsigned long now = millis();
-
-    float magnitude = accel.getMagnitude();
+    float magnitude, ax, ay, az;
 
     /* Check for shock, with re-arm guard */
-    if (magnitude > accel.getShockThreshold()) {
+    if (accel.detectShock(magnitude, ax, ay, az)) {
         if ((now - g_last_shock_ms) >= REARM_MS) {
             g_last_shock_ms = now;
-
-            float ax, ay, az;
-            accel.readG(ax, ay, az);
 
             Serial.print("[");
             Serial.print(now);
@@ -79,6 +86,4 @@ void loop()
             Serial.println(")");
         }
     }
-
-    delay(5); /* ~200 Hz polling */
 }
